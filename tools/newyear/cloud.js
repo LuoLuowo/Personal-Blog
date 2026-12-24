@@ -10,6 +10,8 @@
   var UNLOCK_KEY = "xl-newyear-unlock";
   var DEFAULT_PASSWORD = "251231";
 
+  var uploadedAudio = null;
+
   var state = {
     config: {},
     isAdmin: false,
@@ -227,7 +229,7 @@
       letter: cfg.features.letter !== false
     };
     return {
-      names: cfg.names || defaults.names || "小罗 & 王茹梦",
+      names: cfg.names || defaults.names || "马文书 & 王茹梦",
       anniversary: cfg.anniversary || defaults.anniversary || "",
       heroSub: cfg.heroSub || defaults.heroSub || "",
       newYearTitle: cfg.newYearTitle || defaults.newYearTitle || "",
@@ -286,7 +288,8 @@
       '<div class="xln-field"><span>首屏副标题</span><input type="text" data-f="heroSub" value="' + escapeHtml(draft.heroSub) + '"></div>',
       '<div class="xln-row"><div class="xln-field"><span>零点后的标题</span><input type="text" data-f="newYearTitle" value="' + escapeHtml(draft.newYearTitle) + '"></div>',
       '<div class="xln-field"><span>零点后的副标题</span><input type="text" data-f="newYearSub" value="' + escapeHtml(draft.newYearSub) + '"></div></div>',
-      '<div class="xln-field"><span>情书正文（空行会分段，点开信后逐字打出）</span><textarea data-f="letter" style="min-height:160px">' + escapeHtml(draft.letter) + "</textarea></div>",
+      '<div class="xln-field"><span>情书正文（每行一段，点开信后逐字打出）</span><textarea data-f="letter" style="min-height:170px">' + escapeHtml(draft.letter) + "</textarea></div>",
+      '<p class="xln-tip">想要目录：在分节处单独一行用 # 开头写小标题，例如「# 第一次见面」。保存后情书顶部会自动生成简易目录，点一条就跳到那一节。</p>',
       "</div>",
       '<div class="xln-group"><h3>时间轴</h3><div data-tl-list>' + memRows + '</div>',
       '<button class="xln-mini" type="button" data-tl-add>＋ 添加一条</button>',
@@ -506,6 +509,7 @@
 
     var fresh = btn.cloneNode(true);
     btn.parentNode.replaceChild(fresh, btn);
+    uploadedAudio = audio;
     var label = fresh.querySelector("#musicLabel");
     if (label) label.textContent = config.musicTitle ? "音乐" : "音乐";
 
@@ -526,6 +530,49 @@
     audio.addEventListener("play", sync);
     audio.addEventListener("pause", sync);
     sync();
+
+    window.XL_NY_MUSIC_START = function () {
+      if (!audio.paused) return true;
+      var promise = audio.play();
+      if (promise && typeof promise.then === "function") {
+        promise.then(sync).catch(function () { /* 等下一次手势再试 */ });
+      } else {
+        sync();
+      }
+      return !audio.paused;
+    };
+  }
+
+  /* ---------- 进页面自动放音乐 ---------- */
+  var musicArmed = false;
+
+  function musicOn() {
+    if (uploadedAudio) return !uploadedAudio.paused;
+    return typeof window.XL_NY_MUSIC_STATE === "function" ? window.XL_NY_MUSIC_STATE() : false;
+  }
+
+  function tryStartMusic() {
+    if (typeof window.XL_NY_MUSIC_START !== "function") return false;
+    try { window.XL_NY_MUSIC_START(); } catch (err) { /* 忽略 */ }
+    if (window.XL_NY_BOOM && typeof window.XL_NY_BOOM.unlock === "function") {
+      try { window.XL_NY_BOOM.unlock(); } catch (err) { /* 忽略 */ }
+    }
+    return musicOn();
+  }
+
+  function armMusicAutostart() {
+    if (musicArmed) return;
+    musicArmed = true;
+    function onGesture() {
+      if (tryStartMusic()) {
+        document.removeEventListener("pointerdown", onGesture, true);
+        document.removeEventListener("keydown", onGesture, true);
+        document.removeEventListener("touchstart", onGesture, true);
+      }
+    }
+    document.addEventListener("pointerdown", onGesture, true);
+    document.addEventListener("keydown", onGesture, true);
+    document.addEventListener("touchstart", onGesture, true);
   }
 
   function mountAdminButton() {
@@ -545,6 +592,7 @@
     applyFeatureFlags((window.XL_NY_CONFIG && window.XL_NY_CONFIG.features) || (pageConfig && pageConfig.features));
     applyMusic(window.XL_NY_CONFIG || {});
     if (state.isAdmin) mountAdminButton();
+    if (!tryStartMusic()) armMusicAutostart();
   };
 
   /* ---------- 启动 ---------- */
