@@ -1711,6 +1711,24 @@ body:not(.is-logged-in) .user-entry { display: none !important; }
 .article-excerpt { display: grid; gap: 7px; color: var(--muted); line-height: 1.7; }
 .article-excerpt p { display: -webkit-box; overflow: hidden; margin: 0 !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .article-excerpt a { position: relative; z-index: 3; color: var(--blue); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+
+/* 密码文章卡片：不展示任何正文摘要 */
+.article-excerpt-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border: 1px dashed rgba(79, 124, 255, .34);
+  border-radius: 999px;
+  color: var(--muted);
+  background: rgba(79, 124, 255, .07);
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: .3px;
+}
+.article-excerpt-locked i { font-style: normal; font-size: 13px; opacity: .9; }
+.dark-mode .article-excerpt-locked { border-color: rgba(120, 160, 230, .32); background: rgba(79, 124, 255, .13); }
+
 .article-list-layout .article-meta { margin-top: 10px; margin-bottom: 0; font-size: 12px; }
 .article-list-layout .article-card-footer { margin-top: auto; padding-top: 10px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 24px; }
 .article-list-layout .article-card-footer .article-meta { display: grid; min-width: 0; gap: 3px; margin: 0; white-space: nowrap; }

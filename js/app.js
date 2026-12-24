@@ -2647,7 +2647,7 @@
       data.mediaTypes = mediaTypes.map((item) => ({ id: item.id, name: item.name, isHidden: Boolean(item.is_hidden) }));
       data.notes = notes.map((item) => ({ id: item.id, title: item.title, body: item.body || "", attachments: Array.isArray(item.attachments) ? item.attachments : [], isDone: Boolean(item.is_done), folder: item.folder || "", isPinned: Boolean(item.is_pinned), createdAt: item.created_at || "", updatedAt: item.updated_at || item.created_at || "" }));
       data.commonSites = commonSites.map(mapCommonSiteRow);
-      data.posts = posts.map((item) => ({ id: item.id, userId: item.user_id || ownerId, title: item.title, author: data.site.profileName, category: item.category || "未分类", tags: parseCommaTags(item.tags), attachments: item.attachments || [], musicAttachment: item.music_attachment || null, status: item.status || "published", accessPassword: item.access_password || "", minActivityScore: Number(item.min_activity_score) || 0, publishedAt: formatPostDate(item.created_at), coverUrl: item.cover_url || "", coverClass: "gradient-a", excerpt: (item.content || "").replace(/<[^>]+>/g, "").slice(0, 110), content: [item.content || ""], featured: false }));
+      data.posts = posts.map((item) => ({ id: item.id, userId: item.user_id || ownerId, title: item.title, author: data.site.profileName, category: item.category || "未分类", tags: parseCommaTags(item.tags), attachments: item.attachments || [], musicAttachment: item.music_attachment || null, status: item.status || "published", accessPassword: item.access_password || "", minActivityScore: Number(item.min_activity_score) || 0, publishedAt: formatPostDate(item.created_at), coverUrl: item.cover_url || "", coverClass: "gradient-a", excerpt: item.access_password ? "" : (item.content || "").replace(/<[^>]+>/g, "").slice(0, 110), content: [item.content || ""], featured: false }));
       if (musicTracks.length) data.music = musicTracks.map((track) => ({ id: track.id, title: track.title, artist: track.artist || "小罗Blog", category: track.category || "", src: track.file_url }));
       state.cloudOwnerId = ownerId;
       saveSiteCache();
@@ -2793,6 +2793,7 @@
     textHolder.innerHTML = formatRichText(rawContent);
     // Count actual visible characters, not HTML tags or the shortened card excerpt.
     const wordCount = [...(textHolder.textContent || "").replace(/\s/g, "")].length;
+    const contentLocked = Boolean(post.accessPassword) && !state.isAdmin;
     const cachedEngagement = state.postEngagementCache.get(String(post.id));
     const likes = cachedEngagement?.likes ?? 0;
     const views = cachedEngagement?.views ?? 0;
@@ -2804,17 +2805,17 @@
           <div class="article-card-header">
             <h3>${escapeHtml(post.title)}</h3>
             <div class="article-card-topline">
-            <p class="mini-title">${escapeHtml(post.category)}</p>
+            <p class="mini-title">${escapeHtml(post.category)}${post.accessPassword ? " · 密码" : ""}</p>
             <div class="tag-row">
               <div class="tag-row-left">${post.minActivityScore ? `<span class="activity-read-label">${escapeHtml(activityLevelForScore(post.minActivityScore).title)}可读</span>` : ""}${post.tags.slice(0, 2).map((tag) => `<a href="./articles.html?tag=${encodeURIComponent(tag)}">#${escapeHtml(tag)}</a>`).join("")}</div>
             </div>
             </div>
           </div>
-          <div class="article-excerpt">${formatExcerpt(post.content || [post.excerpt])}</div>
+          <div class="article-excerpt${contentLocked ? " is-locked" : ""}">${contentLocked ? '<span class="article-excerpt-locked"><i>🔒</i>密码访问 · 输入密码后解锁全文</span>' : formatExcerpt(post.content || [post.excerpt])}</div>
           ${post.attachments?.length ? `<p class="article-attachment-hint">含 ${post.attachments.length} 个附件，进入详情可下载</p>` : ""}
           <div class="article-card-footer">
             <div class="article-meta"><span class="article-card-date">${formatPostDate(post.publishedAt)}</span><span class="article-card-author">${escapeHtml(post.author)}</span></div>
-            <div class="article-card-stats" data-post-card-id="${escapeHtml(post.id)}"><span data-post-card-likes>点赞 ${likes}</span><span data-post-card-views>阅读 ${views}</span><span class="article-word-count">${wordCount}字</span></div>
+            <div class="article-card-stats" data-post-card-id="${escapeHtml(post.id)}"><span data-post-card-likes>点赞 ${likes}</span><span data-post-card-views>阅读 ${views}</span>${contentLocked ? '<span class="article-word-count">已加密</span>' : `<span class="article-word-count">${wordCount}字</span>`}</div>
           </div>
         </div>
       </article>
