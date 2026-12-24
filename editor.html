@@ -56,6 +56,8 @@
           </div>
         </div>
         <label class="editor-visibility-field"><span>文章可见性</span><select name="visibility"><option value="published">公开：所有访客可见</option><option value="private">私密：仅管理员可见</option></select></label>
+        <label class="editor-visibility-field"><span>访问方式</span><select name="postAccess" data-editor-access-select><option value="public">公开阅读：任何人都能看</option><option value="password">密码访问：需输入 6 位密码</option></select></label>
+        <label class="editor-password-field" data-editor-password-field hidden><span>文章密码（6 位数字）</span><input name="accessPassword" type="text" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="例如：123456"><small data-editor-password-hint>其他人打开这篇文章时需要输入这 6 位密码。</small></label>
         <div class="editor-actions">
           <button class="ghost-button" type="button" data-editor-preview>预览</button>
           <button class="ghost-button" type="button" data-save-draft data-supabase-action="posts.saveDraft">保存草稿</button>

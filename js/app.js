@@ -2647,7 +2647,7 @@
       data.mediaTypes = mediaTypes.map((item) => ({ id: item.id, name: item.name, isHidden: Boolean(item.is_hidden) }));
       data.notes = notes.map((item) => ({ id: item.id, title: item.title, body: item.body || "", attachments: Array.isArray(item.attachments) ? item.attachments : [], isDone: Boolean(item.is_done), folder: item.folder || "", isPinned: Boolean(item.is_pinned), createdAt: item.created_at || "", updatedAt: item.updated_at || item.created_at || "" }));
       data.commonSites = commonSites.map(mapCommonSiteRow);
-      data.posts = posts.map((item) => ({ id: item.id, userId: item.user_id || ownerId, title: item.title, author: data.site.profileName, category: item.category || "未分类", tags: parseCommaTags(item.tags), attachments: item.attachments || [], musicAttachment: item.music_attachment || null, status: item.status || "published", minActivityScore: Number(item.min_activity_score) || 0, publishedAt: formatPostDate(item.created_at), coverUrl: item.cover_url || "", coverClass: "gradient-a", excerpt: (item.content || "").replace(/<[^>]+>/g, "").slice(0, 110), content: [item.content || ""], featured: false }));
+      data.posts = posts.map((item) => ({ id: item.id, userId: item.user_id || ownerId, title: item.title, author: data.site.profileName, category: item.category || "未分类", tags: parseCommaTags(item.tags), attachments: item.attachments || [], musicAttachment: item.music_attachment || null, status: item.status || "published", accessPassword: item.access_password || "", minActivityScore: Number(item.min_activity_score) || 0, publishedAt: formatPostDate(item.created_at), coverUrl: item.cover_url || "", coverClass: "gradient-a", excerpt: (item.content || "").replace(/<[^>]+>/g, "").slice(0, 110), content: [item.content || ""], featured: false }));
       if (musicTracks.length) data.music = musicTracks.map((track) => ({ id: track.id, title: track.title, artist: track.artist || "小罗Blog", category: track.category || "", src: track.file_url }));
       state.cloudOwnerId = ownerId;
       saveSiteCache();
@@ -4362,6 +4362,28 @@
     }).join("");
   }
 
+  // 文章访问密码：只保存散列值，不在数据库/接口里出现明文
+  function hashPostPassword(value) {
+    const input = "xiaoluo-post:" + String(value || "").trim();
+    let h1 = 0x811c9dc5;
+    let h2 = 0x1000193;
+    for (let i = 0; i < input.length; i += 1) {
+      const code = input.charCodeAt(i);
+      h1 = Math.imul(h1 ^ code, 0x01000193) >>> 0;
+      h2 = Math.imul(h2 ^ code, 0x85ebca6b) >>> 0;
+    }
+    return "v1" + h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0");
+  }
+
+  function postUnlockKey(postId) {
+    return `xl-post-unlock-${postId}`;
+  }
+
+  function isPostPasswordUnlocked(postId, passwordHash) {
+    if (!passwordHash) return true;
+    try { return sessionStorage.getItem(postUnlockKey(postId)) === passwordHash; } catch (error) { return false; }
+  }
+
   function renderDetail() {
     const wrap = $("[data-article-detail]");
     if (!wrap) return;
@@ -4383,8 +4405,11 @@
     const next = data.posts[index + 1];
     document.title = `${post.title} | ${data.site.name}`;
     const requiredScore = Number(post.minActivityScore) || 0;
-    const canRead = !requiredScore || hasActivityAccess(requiredScore);
     const requiredLevel = activityLevelForScore(requiredScore);
+    const hasPassword = Boolean(post.accessPassword);
+    const passwordUnlocked = !hasPassword || canManagePosts || isPostPasswordUnlocked(post.id, post.accessPassword);
+    const passwordLocked = hasPassword && !passwordUnlocked;
+    const canRead = passwordUnlocked && (!requiredScore || hasActivityAccess(requiredScore));
     const articleContent = canRead ? articleContentWithOutline(post.content) : { html: "", outline: [] };
     const hasOutline = articleContent.outline.length > 0;
     const outlineHtml = hasOutline
@@ -4421,17 +4446,19 @@
           ${next ? `<a href="./article-detail.html?id=${next.id}"><small>下一篇</small><strong>${escapeHtml(next.title)}</strong></a>` : "<span><small>下一篇</small><strong>已经是最后一篇</strong></span>"}
         </nav>`
       : "";
+    const passwordLockHtml = `<section class="article-access-lock article-password-lock"><p class="mini-title">PASSWORD ACCESS</p><h2>这篇文章已加密</h2><p>请输入管理员设置的 6 位数字密码，验证通过后即可阅读全文。</p><form class="post-password-form" data-post-password-form><input type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="请输入 6 位数字密码" data-post-password-input aria-label="文章密码"><button class="primary-button small" type="submit">解锁阅读</button></form><small class="post-password-error" data-post-password-error hidden></small></section>`;
+    const activityLockHtml = `<section class="article-access-lock"><p class="mini-title">ACTIVITY ACCESS</p><h2>${state.isLoggedIn ? "你的称号权限不足" : "登录后查看"}</h2><p>${state.isLoggedIn ? `这篇文章需要达到「${escapeHtml(requiredLevel.title)}」才能阅读全文。你的活跃度为 ${state.activityScore}，继续参与互动后再来看看吧。` : `这篇文章需要达到「${escapeHtml(requiredLevel.title)}」后才能阅读全文，请先登录参与互动。`}</p><button class="primary-button small" type="button" data-post-access-request>${state.isLoggedIn ? "查看活跃榜" : "登录后查看"}</button></section>`;
     wrap.innerHTML = `
       <section class="article-detail-layout${hasOutline ? "" : " no-outline"}">
       <aside class="article-detail-left">${musicHtml}${outlineHtml}</aside>
       <div class="article-reading-column">
       <article class="article-detail" data-post-id="${post.id}">
-        <p class="eyebrow">${escapeHtml(post.category)}${post.status === "private" ? " · 私密" : ""}</p>
+        <p class="eyebrow">${escapeHtml(post.category)}${post.status === "private" ? " · 私密" : ""}${hasPassword ? " · 密码访问" : ""}</p>
         <div class="article-title-row"><h1>${escapeHtml(post.title)}</h1></div>
         <div class="article-meta detail-meta"><span>${escapeHtml(post.author)}</span><span>${formatPostDate(post.publishedAt)}</span><span>${escapeHtml(post.category)}</span></div>
         <div class="tag-row">${requiredScore ? `<span class="activity-read-label">${escapeHtml(requiredLevel.title)}可读</span>` : ""}${post.tags.map((tag) => `<a href="./articles.html?tag=${encodeURIComponent(tag)}">#${escapeHtml(tag)}</a>`).join("")}</div>
         ${post.coverUrl ? `<div class="detail-cover"><img src="${post.coverUrl}" alt="${escapeHtml(post.title)} 封面"></div>` : ""}
-        ${canRead ? `<div class="post-content">${articleContent.html}</div>${post.attachments?.length ? `<section class="post-attachments"><h2>附件下载</h2>${post.attachments.map((file) => `<a href="${file.url}" data-protected-download download="${escapeHtml(file.name)}" target="_blank" rel="noopener">下载：${escapeHtml(file.name)}</a>`).join("")}</section>` : ""}` : `<section class="article-access-lock"><p class="mini-title">ACTIVITY ACCESS</p><h2>${state.isLoggedIn ? "你的称号权限不足" : "登录后查看"}</h2><p>${state.isLoggedIn ? `这篇文章需要达到「${escapeHtml(requiredLevel.title)}」才能阅读全文。你的活跃度为 ${state.activityScore}，继续参与互动后再来看看吧。` : `这篇文章需要达到「${escapeHtml(requiredLevel.title)}」后才能阅读全文，请先登录参与互动。`}</p><button class="primary-button small" type="button" data-post-access-request>${state.isLoggedIn ? "查看活跃榜" : "登录后查看"}</button></section>`}
+        ${canRead ? `<div class="post-content">${articleContent.html}</div>${post.attachments?.length ? `<section class="post-attachments"><h2>附件下载</h2>${post.attachments.map((file) => `<a href="${file.url}" data-protected-download download="${escapeHtml(file.name)}" target="_blank" rel="noopener">下载：${escapeHtml(file.name)}</a>`).join("")}</section>` : ""}` : (passwordLocked ? passwordLockHtml : activityLockHtml)}
         ${canRead ? `<div class="post-actions">
           ${canManagePosts ? `<a class="ghost-button" href="./editor.html?id=${post.id}">编辑文章</a>` : ""}
           ${canManagePosts ? `<button class="danger-button" type="button" data-delete-post="${post.id}">删除文章</button>` : ""}
@@ -4552,6 +4579,26 @@
       if (!state.isLoggedIn) requireActivityAccess(requiredScore, "这篇文章");
       else window.location.href = "./activity.html";
     });
+    const passwordForm = $("[data-post-password-form]", wrap);
+    if (passwordForm) {
+      const passwordInput = $("[data-post-password-input]", passwordForm);
+      const passwordError = $("[data-post-password-error]", wrap);
+      passwordForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const value = String(passwordInput?.value || "").trim();
+        if (!/^\d{6}$/.test(value)) {
+          if (passwordError) { passwordError.hidden = false; passwordError.textContent = "请输入 6 位数字密码。"; }
+          return;
+        }
+        if (hashPostPassword(value) === post.accessPassword) {
+          try { sessionStorage.setItem(postUnlockKey(post.id), post.accessPassword); } catch (error) { /* 忽略隐私模式限制 */ }
+          renderDetail();
+          return;
+        }
+        if (passwordError) { passwordError.hidden = false; passwordError.textContent = "密码不正确，请重新输入。"; }
+        if (passwordInput) { passwordInput.select(); }
+      });
+    }
     bindPostAccessSettings(wrap, post);
     bindArticleImageLightbox(wrap);
   }
@@ -8046,6 +8093,8 @@
     const content = $("[data-preview-content]");
     prepareEditorForEdit();
     initEditorTagPicker(form);
+    form.querySelector("[data-editor-access-select]")?.addEventListener("change", () => syncEditorAccessFields(form));
+    syncEditorAccessFields(form);
     $("[data-editor-preview]")?.addEventListener("click", () => {
       panel.hidden = false;
       title.textContent = form.title.value || "未命名文章";
@@ -8076,20 +8125,53 @@
             else if (form.music?.files?.[0]) musicAttachment = { name: musicTitle || form.music.files[0].name, url: await window.XiaoLuoSupabase.uploadFile(state.userId, "post-music", form.music.files[0]) };
             else if (musicAttachment?.url && musicTitle) musicAttachment = { ...musicAttachment, name: musicTitle };
             if (cancelled()) return;
-            const postData = { title: form.title.value.trim(), content: editorContentValue(form).trim(), cover_url: cover, category: form.category.value || "未分类", tags: parseCommaTags(form.tags.value), attachments, music_attachment: musicAttachment, status: form.visibility?.value === "private" ? "private" : "published" };
-            if (editingId) await window.XiaoLuoSupabase.updatePost(state.userId, editingId, postData);
-            else await window.XiaoLuoSupabase.savePost(state.userId, postData);
+            const accessMode = form.postAccess?.value === "password" ? "password" : "public";
+            const passwordTyped = String(form.accessPassword?.value || "").trim();
+            let accessPassword = existing?.accessPassword || "";
+            if (accessMode === "password") {
+              if (passwordTyped) {
+                if (!/^\d{6}$/.test(passwordTyped)) throw new Error("文章密码必须是 6 位数字，请重新输入。");
+                accessPassword = hashPostPassword(passwordTyped);
+              } else if (!accessPassword) {
+                throw new Error("已选择密码访问，请设置 6 位数字密码。");
+              }
+            } else {
+              accessPassword = "";
+            }
+            const postData = { title: form.title.value.trim(), content: editorContentValue(form).trim(), cover_url: cover, category: form.category.value || "未分类", tags: parseCommaTags(form.tags.value), attachments, music_attachment: musicAttachment, status: form.visibility?.value === "private" ? "private" : "published", access_password: accessPassword || null };
+            const writePost = async (payload) => {
+              if (editingId) await window.XiaoLuoSupabase.updatePost(state.userId, editingId, payload);
+              else await window.XiaoLuoSupabase.savePost(state.userId, payload);
+            };
+            try {
+              await writePost(postData);
+            } catch (error) {
+              if (!String(error?.message || error).includes("access_password")) throw error;
+              const fallback = { ...postData };
+              delete fallback.access_password;
+              await writePost(fallback);
+              alert("提示：数据库 posts 表还没有 access_password 字段，密码访问未保存。\n请在 Supabase SQL Editor 执行：\nALTER TABLE posts ADD COLUMN IF NOT EXISTS access_password text;");
+            }
+            if (existing) existing.accessPassword = postData.access_password || "";
             if (editingId && form.cover?.files?.[0] && oldCover && oldCover !== cover) await window.XiaoLuoSupabase.deleteFilesByPublicUrls([oldCover]);
             if (editingId && oldMusic?.url && oldMusic.url !== musicAttachment?.url && oldMusic.url.includes("/storage/v1/object/")) await window.XiaoLuoSupabase.deleteFilesByPublicUrls([oldMusic.url]);
             if (existing) existing.musicAttachment = musicAttachment;
             form.reset();
             setEditorContent(form, "");
+            syncEditorAccessFields(form);
             alert(editingId ? "文章已更新到 Supabase。" : "文章已发布到 Supabase。");
             navigate("./articles.html");
           });
         } catch (error) { showCloudError(error); }
       });
     });
+  }
+
+  function syncEditorAccessFields(form) {
+    const select = form.querySelector("[data-editor-access-select]");
+    const field = form.querySelector("[data-editor-password-field]");
+    if (!select || !field) return;
+    field.hidden = select.value !== "password";
   }
 
   function editorAvailableTagNames() {
@@ -8179,6 +8261,11 @@
     if (form.musicUrl) form.musicUrl.value = post.musicAttachment?.url && !post.musicAttachment.url.includes("/storage/v1/object/") ? post.musicAttachment.url : "";
     if (form.musicTitle) form.musicTitle.value = post.musicAttachment?.name || "";
     if (form.visibility) form.visibility.value = post.status === "private" ? "private" : "published";
+    if (form.postAccess) form.postAccess.value = post.accessPassword ? "password" : "public";
+    if (form.accessPassword) form.accessPassword.value = "";
+    const accessHint = $("[data-editor-password-hint]");
+    if (accessHint) accessHint.textContent = post.accessPassword ? "已设置密码；留空表示不修改，输入新的 6 位数字可覆盖。" : "其他人打开这篇文章时需要输入这 6 位密码。";
+    syncEditorAccessFields(form);
     if (![...form.category.options].some((option) => option.value === post.category)) {
       form.category.insertAdjacentHTML("beforeend", `<option value="${escapeHtml(post.category)}">${escapeHtml(post.category)}</option>`);
     }
