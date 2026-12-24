@@ -463,7 +463,13 @@
       location.reload();
     }).catch(function (error) {
       var message = (error && error.message) || "保存失败";
-      alert("保存失败：" + message + "\n\n如果提示表不存在，请在 Supabase SQL Editor 执行 newyear 建表语句。");
+      var hint = "如果提示表不存在，请在 Supabase SQL Editor 执行 newyear 建表语句。";
+      if (/permission denied|42501/i.test(message)) {
+        hint = "这是数据库没给 anon/authenticated 授权：请在 Supabase SQL Editor 执行 newyear 授权语句（GRANT 相关那几条）。";
+      } else if (/row-level security|rls/i.test(message)) {
+        hint = "这是行级安全策略没放行：请确认 newyear_config_write 策略已建好，且当前账号在 profiles 里 is_admin = true。";
+      }
+      alert("保存失败：" + message + "\n\n" + hint);
       if (button) { button.disabled = false; button.textContent = "保存到云端"; }
     });
   }
