@@ -498,6 +498,10 @@
   function applyMusic(config) {
     var url = config && config.musicUrl;
     if (!url) return;
+    /* 缓存给烟花秀页面（fireworks.html）复用同一首背景音乐 */
+    try { localStorage.setItem("xl-newyear-music", url); } catch (err) { /* 忽略 */ }
+    /* 缓存给烟花秀页面（fireworks.html）复用同一首背景音乐 */
+    try { localStorage.setItem("xl-newyear-music", url); } catch (err) { /* 忽略 */ }
     var btn = document.getElementById("musicBtn");
     if (!btn) return;
     var audio = document.createElement("audio");
