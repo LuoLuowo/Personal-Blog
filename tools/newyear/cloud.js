@@ -592,6 +592,7 @@
     applyFeatureFlags((window.XL_NY_CONFIG && window.XL_NY_CONFIG.features) || (pageConfig && pageConfig.features));
     applyMusic(window.XL_NY_CONFIG || {});
     if (state.isAdmin) mountAdminButton();
+    if (typeof window.XL_NY_SET_ADMIN === "function") window.XL_NY_SET_ADMIN(state.isAdmin);
     if (!tryStartMusic()) armMusicAutostart();
   };
 
