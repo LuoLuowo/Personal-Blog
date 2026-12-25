@@ -3479,9 +3479,9 @@ const FireShow = (function () {
 })();
 
 const showBtnEl = $('#showBtn');
-if (showBtnEl) showBtnEl.addEventListener('click', function () { FireShow.open(); });
+if (showBtnEl) showBtnEl.addEventListener('click', function () { location.href = 'fireworks.html'; });
 const showBtnAdminEl = $('#showBtnAdmin');
-if (showBtnAdminEl) showBtnAdminEl.addEventListener('click', function () { FireShow.open(); });
+if (showBtnAdminEl) showBtnAdminEl.addEventListener('click', function () { location.href = 'fireworks.html'; });
 
 window.XL_NY_FS_STATS = function () { return FireShow.stats(); };
 window.XL_NY_FS_ADVANCE = function (sec) { FireShow.advance(sec); };
