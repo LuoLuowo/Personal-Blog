@@ -494,7 +494,9 @@ function buildFountain() {
   const jets = [];
   const addJet = (dx, vx, vy, w, kind) => {
     jets.push({
-      bx: cx + dx, by: baseY, vx, vy, w,
+      bx: cx + dx, by: baseY, vx,
+      vy: vy * rand(0.86, 1.13),     /* 每支水柱高度略不同，扇形才自然 */
+      w,
       kind,
       ph: rand(0, TAU),
       seed: rand(0, 1)
@@ -502,25 +504,25 @@ function buildFountain() {
   };
 
   /* 中央高柱：直上，顶端散雾 */
-  addJet(0, 0, 600 * u, 7.0 * u, 'column');
-  addJet(-9 * u, -12 * u, 520 * u, 5.0 * u, 'column');
-  addJet(9 * u, 12 * u, 520 * u, 5.0 * u, 'column');
+  addJet(0, 0, 665 * u, 7.2 * u, 'column');
+  addJet(-9 * u, -12 * u, 580 * u, 5.2 * u, 'column');
+  addJet(9 * u, 12 * u, 580 * u, 5.2 * u, 'column');
 
   /* 内环：向上外扩的短弧 */
   const inner = MOBILE ? 6 : 8;
   for (let i = 0; i < inner; i++) {
     const s = (i / (inner - 1)) * 2 - 1;
-    addJet(s * 40 * u, s * 128 * u, (330 + 34 * Math.cos(i * 1.7)) * u, 3.8 * u, 'inner');
+    addJet(s * 40 * u, s * 138 * u, (415 + 40 * Math.cos(i * 1.7)) * u, 3.9 * u, 'inner');
   }
   /* 外环：低平的扇形水帘 */
   const outer = MOBILE ? 10 : 14;
   for (let i = 0; i < outer; i++) {
     const s = (i / (outer - 1)) * 2 - 1;
-    addJet(s * 116 * u, s * (250 + 24 * Math.sin(i * 2.1)) * u, (262 + 28 * Math.cos(i * 1.3)) * u, 3.2 * u, 'outer');
+    addJet(s * 116 * u, s * (285 + 26 * Math.sin(i * 2.1)) * u, (400 + 34 * Math.cos(i * 1.3)) * u, 3.3 * u, 'outer');
   }
   /* 两侧斜喷，拉宽构图 */
-  addJet(-150 * u, -210 * u, 300 * u, 2.8 * u, 'outer');
-  addJet(150 * u, 210 * u, 300 * u, 2.8 * u, 'outer');
+  addJet(-165 * u, -250 * u, 415 * u, 2.9 * u, 'outer');
+  addJet(165 * u, 250 * u, 415 * u, 2.9 * u, 'outer');
 
   fountain.jets = jets;
   fountain.mist = [];
@@ -626,6 +628,22 @@ function drawFountain(c, t) {
   }
   c.restore();
 
+  /* 落水白沫：水面被砸开的一圈白 */
+  {
+    const fy = fountain.baseY + 2;
+    const rg3 = c.createRadialGradient(fountain.cx, fy, 0, fountain.cx, fy, 168 * u);
+    rg3.addColorStop(0, `rgba(228,247,255,${(0.17 * pool).toFixed(3)})`);
+    rg3.addColorStop(0.5, `rgba(190,226,240,${(0.07 * pool).toFixed(3)})`);
+    rg3.addColorStop(1, 'rgba(170,210,230,0)');
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.fillStyle = rg3;
+    c.beginPath();
+    c.ellipse(fountain.cx, fy, 172 * u, 24 * u, 0, 0, TAU);
+    c.fill();
+    c.restore();
+  }
+
   /* 整簇水柱的柔光底，让喷泉在深色背景上“亮起来” */
   {
     const hMax = (fountain.jets[0].vy * pool) * (fountain.jets[0].vy * pool) / (2 * g);
@@ -642,6 +660,31 @@ function drawFountain(c, t) {
     c.ellipse(fountain.cx, cy, rr * 1.15, rr, 0, 0, TAU);
     c.fill();
     c.restore();
+  }
+
+  /* 水柱外层的雾柱：水被顶上高空后散开的水汽，撑起高度感 */
+  {
+    const hMax = (fountain.jets[0].vy * pool) * (fountain.jets[0].vy * pool) / (2 * g);
+    if (hMax > 30) {
+      const lg = c.createLinearGradient(0, fountain.baseY, 0, fountain.baseY - hMax * 1.12);
+      lg.addColorStop(0, `rgba(206,236,248,${(0.085 * pool).toFixed(3)})`);
+      lg.addColorStop(0.42, `rgba(192,228,242,${(0.055 * pool).toFixed(3)})`);
+      lg.addColorStop(0.78, `rgba(184,222,238,${(0.025 * pool).toFixed(3)})`);
+      lg.addColorStop(1, 'rgba(180,220,238,0)');
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.filter = 'blur(16px)';
+      c.fillStyle = lg;
+      const hw = 58 * u;
+      c.beginPath();
+      c.moveTo(fountain.cx - hw, fountain.baseY);
+      c.lineTo(fountain.cx - hw * 0.55, fountain.baseY - hMax * 1.12);
+      c.lineTo(fountain.cx + hw * 0.55, fountain.baseY - hMax * 1.12);
+      c.lineTo(fountain.cx + hw, fountain.baseY);
+      c.closePath();
+      c.fill();
+      c.restore();
+    }
   }
 
   /* 水柱：柔光体积带 + 大量破碎水珠，读起来是水而不是灯管 */
@@ -721,6 +764,21 @@ function drawFountain(c, t) {
       }
     }
   }
+  /* 喷口白雾：每支水柱根部砸出来的一小簇白沫 */
+  for (const jet of fountain.jets) {
+    const on = pool * (0.78 + 0.22 * Math.sin(t * (1.2 + jet.seed * 1.6) + jet.ph));
+    if (on < 0.05) continue;
+    const rr = jet.w * (1.5 + 0.35 * Math.sin(t * 2.6 + jet.ph));
+    const gr = c.createRadialGradient(jet.bx, jet.by - jet.w * 0.4, 0, jet.bx, jet.by - jet.w * 0.4, rr);
+    gr.addColorStop(0, `rgba(236,250,255,${(0.11 * on).toFixed(3)})`);
+    gr.addColorStop(0.55, `rgba(200,232,244,${(0.045 * on).toFixed(3)})`);
+    gr.addColorStop(1, 'rgba(180,215,232,0)');
+    c.fillStyle = gr;
+    c.beginPath();
+    c.arc(jet.bx, jet.by - jet.w * 0.4, rr, 0, TAU);
+    c.fill();
+  }
+
   /* 水珠分三档亮度统一绘制，减少状态切换 */
   for (let b = 0; b < 3; b++) {
     const lo = 0.12 + b * 0.26, hi = lo + 0.26;
@@ -1229,7 +1287,7 @@ function layoutDrones() {
   const s = sampleTextPoints(DRONE_TEXT.lines);
   const maxW = Math.min(W * (MOBILE ? 0.74 : 0.8), MOBILE ? 420 : 980);
   const scale = maxW / (s.w - s.pad * 2);
-  const centerY = MOBILE ? HZ - Math.min(H * 0.24, 200) : HZ - Math.min(H * 0.30, 260);
+  const centerY = MOBILE ? HZ - Math.min(H * 0.255, 215) : HZ - Math.min(H * 0.315, 288);
   const cx = W / 2;
   const pts = s.pts.map(([px, py], i) => {
     const x = cx + (px - s.w / 2) * scale;
@@ -1311,6 +1369,7 @@ const Sound = {
   muted: false,
   ready: false,
   waterGain: null,
+  sprayGain: null,
   padGain: null,
 
   init() {
@@ -1332,6 +1391,7 @@ const Sound = {
     this.master = m;
     this.noiseBuf = this.makeNoise(2.2);
     this.startWater();
+    this.startSpray();
     this.startPad();
     this.ready = true;
   },
@@ -1369,6 +1429,65 @@ const Sound = {
     lfo.connect(lg).connect(g.gain);
     lfo.start();
     this.waterGain = g;
+  },
+
+  /* 持续的高频水雾声：喷口“滋——”的呲水声 */
+  startSpray() {
+    const c = this.ctx;
+    const src = c.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 2500;
+    bp.Q.value = 1.05;
+    const hp = c.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 1550;
+    const g = c.createGain();
+    g.gain.value = 0.0;
+    src.connect(bp).connect(hp).connect(g).connect(this.master);
+    src.start();
+    /* 轻微颤动，水压不是死的 */
+    const lfo = c.createOscillator();
+    lfo.frequency.value = 3.6;
+    const lg = c.createGain();
+    lg.gain.value = 0.006;
+    lfo.connect(lg).connect(g.gain);
+    lfo.start();
+    this.sprayGain = g;
+  },
+
+  setSpray(v) {
+    if (!this.ready || !this.sprayGain) return;
+    const t = this.ctx.currentTime;
+    this.sprayGain.gain.cancelScheduledValues(t);
+    this.sprayGain.gain.linearRampToValueAtTime(clamp(v * 0.085, 0, 0.1), t + 0.3);
+  },
+
+  /* 水泵起跳：一声由低往高的“滋啦” */
+  sprayRise(power) {
+    if (!this.ready || this.muted) return;
+    const c = this.ctx;
+    const t = c.currentTime;
+    const src = c.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.playbackRate.value = rand(0.95, 1.1);
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 2.1;
+    bp.frequency.setValueAtTime(680, t);
+    bp.frequency.exponentialRampToValueAtTime(4200, t + 0.6);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.14 * (power || 1), t + 0.13);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.95);
+    const p = c.createStereoPanner ? c.createStereoPanner() : null;
+    if (p) p.pan.value = 0;
+    let n = src.connect(bp).connect(g);
+    if (p) n = n.connect(p);
+    n.connect(this.master);
+    src.start(t, rand(0, 1.0), 1.0);
   },
 
   startPad() {
@@ -1614,6 +1733,7 @@ const state = {
   droneAlpha: 0,
   droneBoost: 0,
   ambientT: 4,
+  fOn: 0.32,
   started: false
 };
 
@@ -1749,6 +1869,9 @@ function updateShow(dt) {
     }
   }
   Sound.setWater(fountain.on * 0.9);
+  Sound.setSpray(fountain.pump);
+  if (fountain.on > state.fOn + 0.10) Sound.sprayRise(clamp(fountain.on * 1.1, 0.5, 1.2));
+  state.fOn = fountain.on;
 }
 
 /* 倒计时 */
